@@ -16,7 +16,6 @@ program atomic_kill
   integer, parameter :: ROUNDS = 12, NB = 4, NC = 24
   character(len=8), parameter :: kinds(4) = ['tec     ', 'p3d     ', 'vtk     ', 'szplt   ']
   character(len=512) :: exe, arg, kind
-  character(len=200) :: cmd
   character(len=8)   :: delay
   integer :: k, r, n, err, failed, total, nk
 
@@ -47,9 +46,10 @@ program atomic_kill
     failed = 0
     do r = 1, ROUNDS
       write(delay,'(F5.3)') 0.150_R8P + 0.013_R8P*r
-      cmd = 'timeout -s KILL '//trim(adjustl(delay))//' '
-      call execute_command_line(trim(cmd)//' "'//trim(exe)//'" loop '//trim(kinds(k))//' > /dev/null 2>&1', exitstat=err)
-      ! 137: the writer was killed. Another status is a writer that ended by itself, and the round shows nothing
+      ! The shell kills the writer: the status that timeout gives after a SIGKILL depends on its version (137 or 124)
+      call execute_command_line('{ "'//trim(exe)//'" loop '//trim(kinds(k))//' & p=$!; sleep '//trim(adjustl(delay))// &
+                                '; kill -9 $p; wait $p; } > /dev/null 2>&1', exitstat=err)
+      ! 137 (128 + 9): the writer was killed. Another status is a writer that ended by itself, and the round shows nothing
       if (err /= 137) then
         write(*,'(A,I0)') 'FAILED: '//trim(kinds(k))//': the writer was not killed, status ', err
         failed = failed + 1
